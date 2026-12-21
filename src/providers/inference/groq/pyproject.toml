@@ -2,7 +2,7 @@
 # Pinned < 1.28: newer hatchling emits core-metadata 2.5, which the pkginfo
 # bundled in twine / the PyPI publish path does not yet accept. 1.27.x emits
 # the widely-supported Metadata-Version 2.4.
-requires = ["hatchling<1.28"]
+requires = ["hatchling<1.34"]
 build-backend = "hatchling.build"
 
 [project]

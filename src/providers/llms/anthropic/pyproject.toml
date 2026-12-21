@@ -2,7 +2,7 @@
 # Pinned < 1.28: newer hatchling emits core-metadata 2.5, which the pkginfo
 # bundled in twine / the PyPI publish path does not yet accept. 1.27.x emits
 # the widely-supported Metadata-Version 2.4.
-requires = ["hatchling<1.28"]
+requires = ["hatchling<1.34"]
 build-backend = "hatchling.build"
 
 [project]
@@ -26,7 +26,7 @@ classifiers = [
 
 dependencies = [
     "nucleusiq>=0.7.12",
-    "anthropic>=0.40,<2",
+    "anthropic>=0.40,<3",
     # Declared because these are imported at module scope in shipped code —
     # httpx in `_shared/retry.py` to classify transport errors, pydantic for
     # the params and response models. Both currently arrive transitively (via
