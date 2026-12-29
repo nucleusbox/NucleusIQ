@@ -9,6 +9,7 @@ from nucleusiq.agents.context.policy import ContextPolicy
 from nucleusiq.tools.errors import ToolValidationError
 from nucleusiq.tools.web_search import (
     DuckDuckGoSearch,
+    SearchApiSearchBackend,
     SearchHit,
     SerpApiSearchBackend,
     WebSearchBackend,
@@ -133,6 +134,7 @@ class TestFactoryAndConfig:
             ("tavily", "TAVILY_API_KEY"),
             ("serper", "SERPER_API_KEY"),
             ("serpapi", "SERPAPI_API_KEY"),
+            ("searchapi", "SEARCHAPI_API_KEY"),
         ],
     )
     def test_paid_provider_requires_key(
@@ -538,6 +540,337 @@ class TestSerpApiBackend:
         )
         result = await WebSearchTool(provider="serpapi", api_key="k").execute(query="x")
         assert "rate-limited" in result.lower()
+
+
+_SEARCHAPI = "nucleusiq.tools.web_search.backends.searchapi.request_json"
+_BASE64_IMAGE = "data:image/png;base64,iVBORw0KGgo="
+_GOTO = "https://www.google.com/goto?url="
+
+
+def _searchapi_payload() -> dict[str, Any]:
+    return {
+        "search_metadata": {"status": "Success"},
+        "organic_results": [
+            {
+                "title": "Direct",
+                "link": "https://docs.example.com/a",
+                "domain": "docs.example.com",
+                "snippet": "First",
+                "favicon": _BASE64_IMAGE,
+                "sitelinks": {"inline": [{"thumbnail": _BASE64_IMAGE}]},
+            },
+            {
+                "title": "Redirect one",
+                "link": f"{_GOTO}one",
+                "link_token": "token-one",
+                "domain": "docs.example.com",
+                "snippet": "Second",
+                "thumbnail": _BASE64_IMAGE,
+            },
+            {
+                "title": "Redirect two",
+                "link": f"{_GOTO}two",
+                "link_token": "token-two",
+                "domain": "other.example.org",
+                "snippet": "Third",
+            },
+        ],
+    }
+
+
+class _FakeSearchApi:
+    """Stands in for ``request_json``: GET searches, POST resolves."""
+
+    def __init__(self, search: Any = None, resolve: Any = None) -> None:
+        self.search = _searchapi_payload() if search is None else search
+        self.resolve = (
+            {
+                "results": [
+                    {"id": "2", "link": "https://other.example.org/c"},
+                    {"id": "1", "link": "https://docs.example.com/b"},
+                ]
+            }
+            if resolve is None
+            else resolve
+        )
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+
+    def __call__(self, method: str, url: str, **kwargs: Any) -> Any:
+        self.calls.append((method, url, kwargs))
+        reply = self.search if method == "GET" else self.resolve
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+class TestSearchApiBackend:
+    @staticmethod
+    def _install(monkeypatch: pytest.MonkeyPatch, **replies: Any) -> _FakeSearchApi:
+        fake = _FakeSearchApi(**replies)
+        monkeypatch.setattr(_SEARCHAPI, fake)
+        return fake
+
+    def test_reads_key_from_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("SEARCHAPI_API_KEY", " env-key ")
+        backend = WebSearchTool(provider=WebSearchProvider.SEARCHAPI).backend
+        assert isinstance(backend, SearchApiSearchBackend)
+        assert backend.api_key == "env-key"
+
+    @pytest.mark.asyncio
+    async def test_requests(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        fake = self._install(monkeypatch)
+        await SearchApiSearchBackend(
+            api_key="k", timeout=7, resolve_links=True, resolve_timeout=9
+        ).search("q", max_results=5)
+        endpoint = "https://www.searchapi.io/api/v1/search"
+        auth = {"Authorization": "Bearer k"}
+        assert fake.calls == [
+            (
+                "GET",
+                endpoint,
+                {
+                    "headers": auth,
+                    "params": {"engine": "google", "q": "q"},
+                    "timeout": 7,
+                },
+            ),
+            (
+                "POST",
+                endpoint,
+                {
+                    "headers": auth,
+                    "params": {"engine": "google_resolve"},
+                    "body": {
+                        "results": [
+                            {"id": "1", "link_token": "token-one"},
+                            {"id": "2", "link_token": "token-two"},
+                        ]
+                    },
+                    "timeout": 9,
+                },
+            ),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_output_has_page_urls_and_no_images(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._install(monkeypatch)
+        result = await WebSearchTool(
+            provider="searchapi", api_key="k", resolve_links=True
+        ).execute(query="q")
+        for expected in (
+            "https://docs.example.com/a",
+            "https://docs.example.com/b",
+            "https://other.example.org/c",
+            "Direct",
+            "Second",
+        ):
+            assert expected in result
+        assert "google.com/goto" not in result
+        assert "data:image" not in result
+        assert "base64" not in result
+
+    @pytest.mark.asyncio
+    async def test_domain_filters_see_the_real_site(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake = self._install(monkeypatch)
+        allowed = await WebSearchTool(
+            provider="searchapi",
+            api_key="k",
+            allowed_domains=["docs.example.com"],
+            resolve_links=True,
+        ).execute(query="q")
+        assert "Direct" in allowed and "Redirect one" in allowed
+        assert "Redirect two" not in allowed
+        assert fake.calls[0][2]["params"]["q"] == "q site:docs.example.com"
+        blocked = await WebSearchTool(
+            provider="searchapi", api_key="k", blocked_domains=["other.example.org"]
+        ).execute(query="q")
+        assert "Redirect one" in blocked
+        assert "Redirect two" not in blocked
+        # The blocklist works on the reported site, without the extra request.
+        assert [call[0] for call in fake.calls] == ["GET", "POST", "GET"]
+
+    @pytest.mark.parametrize(
+        "provider", ["searchapi", " SearchApi ", WebSearchProvider.SEARCHAPI]
+    )
+    def test_blocklist_joins_exclude_domains(
+        self, provider: str | WebSearchProvider
+    ) -> None:
+        backend = WebSearchTool(
+            provider=provider,
+            api_key="k",
+            blocked_domains=["a.example"],
+            exclude_domains=["https://B.example/x", "a.example"],
+        ).backend
+        assert isinstance(backend, SearchApiSearchBackend)
+        assert backend.exclude_domains == ("a.example", "b.example")
+
+    @pytest.mark.asyncio
+    async def test_blocklist_is_not_passed_to_other_backends(
+        self, clean_factory: None
+    ) -> None:
+        class _Strict(WebSearchBackend):
+            """Accepts only the options the tool passed before SearchApi."""
+
+            name = "strict"
+
+            def __init__(
+                self,
+                *,
+                api_key: str | None,
+                search_engine_id: str | None,
+                timeout: float,
+                region: str,
+                safesearch: str,
+                include_domains: tuple[str, ...],
+            ) -> None:
+                pass
+
+            async def search(self, query: str, *, max_results: int) -> list[SearchHit]:
+                return [
+                    SearchHit(title="Kept", url="https://ok.example/", snippet=""),
+                    SearchHit(title="Dropped", url="https://bad.example/", snippet=""),
+                ]
+
+        WebSearchBackendFactory.register("strict", _Strict)
+        result = await WebSearchTool(
+            provider="strict", blocked_domains=["bad.example"]
+        ).execute(query="q")
+        assert "Kept" in result
+        assert "Dropped" not in result
+
+    def test_other_backend_keeps_its_own_exclude_domains(
+        self, clean_factory: None
+    ) -> None:
+        class _Own(WebSearchBackend):
+            name = "own"
+
+            def __init__(self, *, exclude_domains: Any = None, **_: Any) -> None:
+                self.exclude_domains = exclude_domains
+
+            async def search(self, query: str, *, max_results: int) -> list[SearchHit]:
+                return []
+
+        WebSearchBackendFactory.register("own", _Own)
+        mine = ["Mine.example"]
+        backend = WebSearchTool(
+            provider="own", blocked_domains=["bad.example"], exclude_domains=mine
+        ).backend
+        assert isinstance(backend, _Own)
+        assert backend.exclude_domains is mine
+
+    @pytest.mark.asyncio
+    async def test_max_results_limits_rows_and_tokens(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake = self._install(monkeypatch)
+        hits = await SearchApiSearchBackend(api_key="k", resolve_links=True).search(
+            "q", max_results=2
+        )
+        assert len(hits) == 2
+        assert len(fake.calls[1][2]["body"]["results"]) == 1
+
+    @pytest.mark.asyncio
+    async def test_no_redirects_means_one_request(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake = self._install(monkeypatch)
+        await SearchApiSearchBackend(api_key="k", resolve_links=True).search(
+            "q", max_results=1
+        )
+        assert [call[0] for call in fake.calls] == ["GET"]
+
+    @pytest.mark.asyncio
+    async def test_redirects_are_not_resolved_by_default(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake = self._install(monkeypatch)
+        tool = WebSearchTool(provider="searchapi", api_key="k")
+        result = await tool.execute(query="q")
+        assert [call[0] for call in fake.calls] == ["GET"]
+        assert "Redirect two (other.example.org)" in result
+        assert f"{_GOTO}two" in result
+
+    @pytest.mark.parametrize(
+        "resolve",
+        [
+            WebSearchHttpError("HTTP 500: boom", status=500),
+            TimeoutError("timed out"),
+            {"results": None},
+            [],
+            {"results": [{"id": "1", "link": f"{_GOTO}x", "link_token": "token-one"}]},
+            {"results": [{"id": "0", "link": "https://wrong.example.com/"}, "junk"]},
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_unresolved_links_keep_the_search(
+        self, resolve: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._install(monkeypatch, resolve=resolve)
+        hits = await SearchApiSearchBackend(api_key="k", resolve_links=True).search(
+            "q", max_results=5
+        )
+        assert [(hit.title, hit.url) for hit in hits] == [
+            ("Direct", "https://docs.example.com/a"),
+            ("Redirect one (docs.example.com)", f"{_GOTO}one"),
+            ("Redirect two (other.example.org)", f"{_GOTO}two"),
+        ]
+
+    @pytest.mark.asyncio
+    async def test_resolved_link_is_screened(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._install(
+            monkeypatch,
+            resolve={"results": [{"id": "1", "link": "http://127.0.0.1/admin"}]},
+        )
+        result = await WebSearchTool(
+            provider="searchapi", api_key="k", resolve_links=True
+        ).execute(query="q")
+        assert "127.0.0.1" not in result
+        assert "Redirect one" not in result
+
+    @pytest.mark.parametrize(
+        "extra",
+        [{"error": "Google didn't return any results."}, {}, {"organic_results": []}],
+    )
+    @pytest.mark.asyncio
+    async def test_no_results(
+        self, extra: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._install(
+            monkeypatch, search={"search_metadata": {"status": "Success"}, **extra}
+        )
+        result = await WebSearchTool(provider="searchapi", api_key="k").execute(
+            query="q"
+        )
+        assert result.startswith("No web results")
+
+    @pytest.mark.parametrize(
+        ("search", "expected"),
+        [
+            ({"error": "Something broke."}, "SearchApi error: Something broke."),
+            ({}, "did not complete"),
+            ([], "unexpected response"),
+            (WebSearchHttpError("HTTP 401: Invalid API key.", status=401), "HTTP 401"),
+            (WebSearchHttpError("HTTP 429", status=429), "rate-limited"),
+            (TimeoutError("timed out"), "timed out"),
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_failure_is_not_reported_as_no_results(
+        self, search: Any, expected: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._install(monkeypatch, search=search)
+        result = await WebSearchTool(provider="searchapi", api_key="secret-k").execute(
+            query="q"
+        )
+        assert result.startswith("Error:")
+        assert expected in result
+        assert "secret-k" not in result
 
 
 class TestSearchSafety:

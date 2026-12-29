@@ -9,6 +9,7 @@ from nucleusiq.tools.base_tool import BaseTool
 from nucleusiq.tools.web_search.factory import (
     WebSearchBackendFactory,
     WebSearchProvider,
+    _normalize_provider,
 )
 from nucleusiq.tools.web_search.format import (
     DEFAULT_MAX_RESULTS,
@@ -77,6 +78,14 @@ class WebSearchTool(BaseTool):
         if backend is not None:
             self.backend = backend
         else:
+            if _normalize_provider(provider) == WebSearchProvider.SEARCHAPI.value:
+                # Redirect results hide their site from the filter in execute().
+                backend_kwargs["exclude_domains"] = normalize_domains(
+                    (
+                        *self.blocked_domains,
+                        *(backend_kwargs.get("exclude_domains") or ()),
+                    )
+                )
             self.backend = WebSearchBackendFactory.create(
                 provider,
                 api_key=api_key,
