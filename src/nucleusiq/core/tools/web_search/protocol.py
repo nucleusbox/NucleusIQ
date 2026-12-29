@@ -1,7 +1,7 @@
 """Web-search backend contract.
 
 ``WebSearchTool`` talks only to this ABC. Built-in adapters (DuckDuckGo,
-Google CSE, Bing, Brave, Tavily, Serper, SerpApi) live in
+Google CSE, Bing, Brave, Tavily, Serper, SerpApi, SearchApi) live in
 :mod:`nucleusiq.tools.web_search.backends`. Third-party adapters register
 with :class:`~nucleusiq.tools.web_search.factory.WebSearchBackendFactory`
 or are passed as ``WebSearchTool(backend=...)``.

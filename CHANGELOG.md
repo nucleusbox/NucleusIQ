@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — core `nucleusiq`
+
+- **`WebSearchTool(provider="searchapi")`** — [SearchApi](https://www.searchapi.io) adapter (`SearchApiSearchBackend`) returning Google organic results. Needs an API key (`api_key=` or `SEARCHAPI_API_KEY`). Results that Google serves as redirect links show the site after the title; `resolve_links=True` exchanges them for the page URLs in one extra, slower request. For this backend, `blocked_domains` also drops redirects to a blocked site. No new dependency.
+
 ## [0.7.15] — 2026-12-19
 
 > Adds the **SerpApi** web-search backend to core and ships a coordinated

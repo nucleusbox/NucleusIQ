@@ -2,7 +2,7 @@
 
 File tools are sandboxed to a ``workspace_root``. ``WebSearchTool`` is a
 first-class core tool (DuckDuckGo by default; switch ``provider=`` for
-Google, Bing, Brave, Tavily, Serper, or SerpApi). All inherit from
+Google, Bing, Brave, Tavily, Serper, SerpApi, or SearchApi). All inherit from
 ``BaseTool`` and plug into Standard and Autonomous mode tool loops with
 zero extra wiring.
 
