@@ -203,6 +203,36 @@ async def drain(stream: Any) -> list[Any]:
     return [event async for event in stream]
 
 
+_PROVIDER_ENV_VARS = (
+    "OPENAI_COMPATIBLE_BASE_URL",
+    "OPENAI_COMPATIBLE_MODEL",
+    "OPENAI_COMPATIBLE_API_KEY",
+    "OPENAI_COMPATIBLE_ENGINE",
+    "AZURE_OPENAI_ENDPOINT",
+    "AZURE_AI_FOUNDRY_ENDPOINT",
+    "AZURE_OPENAI_API_KEY",
+    "AZURE_API_KEY",
+    "AZURE_OPENAI_DEPLOYMENT",
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_provider_env(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    """Keep a developer's .env from leaking into unit tests.
+
+    Live endpoint checks are marked ``integration`` and still read the
+    process environment. Everything else must see a clean slate, otherwise
+    an Azure key in ``.env`` would authenticate a supposedly unauthenticated
+    local server.
+    """
+    if request.node.get_closest_marker("integration"):
+        return
+    for name in _PROVIDER_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+
 @pytest.fixture
 def fake_client() -> FakeClient:
     return FakeClient()

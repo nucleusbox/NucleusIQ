@@ -76,7 +76,7 @@ Run them in this order; each builds on the previous one.
 | 4 | [`agents/04_agent_with_tools.py`](agents/04_agent_with_tools.py) | The tool loop: `@tool` functions, the call/execute/reply round trip. |
 | 5 | [`agents/05_structured_output.py`](agents/05_structured_output.py) | Pydantic structured output, including alongside tools (the vLLM trap). |
 | 6 | [`agents/06_thinking_model.py`](agents/06_thinking_model.py) | Reasoning models: `is_reasoning_model`, `chat_template_kwargs`, separated thinking. |
-| 7 | [`07_bring_your_own_key.py`](07_bring_your_own_key.py) | BYOK: static keys, rotating callables, Azure's `api-key` header, per-tenant keys. |
+| 7 | [`07_bring_your_own_key.py`](07_bring_your_own_key.py) | BYOK: static keys, rotating callables, Azure API key as Bearer, per-tenant keys. |
 
 Every example runs against a live server. `01` is the only one that is safe
 to run against a server you are unsure about — it never sends a completion.

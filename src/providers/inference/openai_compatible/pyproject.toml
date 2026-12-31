@@ -7,7 +7,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "nucleusiq-openai-compatible"
-version = "0.1.1"
+version = "0.2.0"
 description = "Generic OpenAI-compatible inference provider for the NucleusIQ AI agent framework (vLLM, SGLang, TGI, llama.cpp, LM Studio, NIM, and OpenAI-compatible clouds)."
 readme = "README.md"
 requires-python = ">=3.12,<4.0"
@@ -58,6 +58,9 @@ tokenizer = [
     # are only patched in filelock 4.3.0+, which dropped Python 3.10. The whole
     # framework now requires Python >=3.12, so the floor is unconditional.
     "filelock>=4.3.0",
+]
+azure = [
+    "azure-identity>=1.19,<2",
 ]
 
 [project.urls]
@@ -118,6 +121,8 @@ ignore-missing-imports = [
     "openai.*",
     "httpx.*",
     "tokenizers.*",
+    "azure.*",
+    "azure.identity.*",
 ]
 
 [tool.ruff]

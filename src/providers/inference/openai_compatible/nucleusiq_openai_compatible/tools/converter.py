@@ -69,8 +69,13 @@ def convert_tool_spec(spec: dict[str, Any]) -> dict[str, Any]:
 
     function: dict[str, Any] = {"name": name.strip()}
     description = fn.get("description")
+    # Azure / Foundry reject a function tool that omits description, with a
+    # misleading 400 ("'dict object' has no attribute 'function'"). An empty
+    # string is accepted, so always send the field.
     if isinstance(description, str) and description.strip():
         function["description"] = description.strip()
+    else:
+        function["description"] = ""
 
     parameters = fn.get("parameters")
     if isinstance(parameters, dict) and parameters:

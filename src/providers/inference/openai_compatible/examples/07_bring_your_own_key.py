@@ -80,19 +80,21 @@ def async_key() -> OpenAICompatibleLLM:
 
 
 def azure_style() -> OpenAICompatibleLLM:
-    """Azure OpenAI wants ``api-key: <key>``, not ``Authorization: Bearer``.
+    """Azure OpenAI / Foundry: API key as Bearer, same as the OpenAI SDK.
 
-    Note the base_url must include the /openai/v1 prefix, and the model name
-    is the *deployment* name.
+    A bare portal host is rewritten to ``/openai/v1``. ``model`` is the
+    *deployment* name. ``HeaderAuth("api-key", ...)`` still works if a
+    gateway wants the classic Azure header.
     """
     return OpenAICompatibleLLM(
         base_url=os.getenv(
-            "AZURE_BASE_URL", "https://my-resource.openai.azure.com/openai/v1"
+            "AZURE_OPENAI_ENDPOINT",
+            "https://my-resource.services.ai.azure.com/openai/v1",
         ),
-        model=os.getenv("AZURE_DEPLOYMENT", "my-deployment"),
+        model=os.getenv("AZURE_OPENAI_DEPLOYMENT", "my-deployment"),
         engine="azure",
         context_window=128_000,
-        auth=HeaderAuth("api-key", os.getenv("AZURE_API_KEY", "azure-key")),
+        api_key=os.getenv("AZURE_OPENAI_API_KEY", "azure-key"),
     )
 
 

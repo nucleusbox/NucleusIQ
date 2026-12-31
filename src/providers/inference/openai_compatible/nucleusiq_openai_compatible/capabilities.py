@@ -270,10 +270,11 @@ ENGINE_PRESETS: dict[str, EngineProfile] = {
         supports_reasoning=True,
         supports_reasoning_effort=True,
         notes=(
-            "base_url must end with /openai/v1 and model= is the deployment "
-            "name. Use auth=HeaderAuth('api-key', ...) for key auth, or "
-            "api_key= for a Microsoft Entra bearer token. Preview features "
-            "need default_query={'api-version': 'preview'}."
+            "Azure OpenAI and Microsoft Foundry: bare portal hosts are "
+            "rewritten to /openai/v1, and model= is the deployment name. "
+            "api_key= accepts an Azure API key or an Entra token provider; "
+            "auth=HeaderAuth('api-key', ...) is also supported. Preview "
+            "features need default_query={'api-version': 'preview'}."
         ),
     ),
     "generic": EngineProfile(

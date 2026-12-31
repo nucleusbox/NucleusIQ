@@ -33,7 +33,7 @@ class SerpApiSearchBackend(WebSearchBackend):
             provider="SerpApi",
             fields={"api_key": env_or(api_key, "SERPAPI_API_KEY")},
             how=(
-                "Pass WebSearchTool(provider='serpapi', api_key='...') "
+                "Pass WebSearchTool(provider=WebSearchProvider.SERPAPI, api_key='...') "
                 f"or set SERPAPI_API_KEY. Get an API key at {_SIGNUP_URL}"
             ),
         )

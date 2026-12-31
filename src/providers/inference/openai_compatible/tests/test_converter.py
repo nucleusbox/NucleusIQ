@@ -47,6 +47,7 @@ class TestInputShapes:
             "parameters",
             "strict",
         }
+        assert "description" in result["function"]
 
     def test_type_function_without_function_dict(self) -> None:
         result = convert_tool_spec({"type": "function", "name": "search"})
@@ -78,9 +79,9 @@ class TestDescription:
         assert result["function"]["description"] == "Find"
 
     @pytest.mark.parametrize("description", [None, "", "   ", 42])
-    def test_unusable_description_omitted(self, description: object) -> None:
+    def test_unusable_description_becomes_empty(self, description: object) -> None:
         result = convert_tool_spec({"name": "s", "description": description})
-        assert "description" not in result["function"]
+        assert result["function"]["description"] == ""
 
 
 class TestParameters:

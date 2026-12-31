@@ -40,8 +40,15 @@ __all__ = [
     "ContextWindowSource",
     "ResolvedConfig",
     "StructuredOutputMode",
+    "is_azure_endpoint",
     "normalize_base_url",
 ]
+
+_AZURE_HOST_SUFFIXES = (
+    ".openai.azure.com",
+    ".services.ai.azure.com",
+    ".cognitiveservices.azure.com",
+)
 
 _logger = logging.getLogger(__name__)
 _PROVIDER = "openai_compatible"
@@ -59,12 +66,32 @@ MAX_REASONABLE_CONTEXT = 100_000_000
 _STRUCTURED_OUTPUT_MODES = ("prompt", "drop", "error")
 
 
+def is_azure_endpoint(base_url: str) -> bool:
+    """Whether *base_url* points at Azure OpenAI or Microsoft Foundry.
+
+    Used to rewrite portal hosts onto ``/openai/v1`` and to pick Azure
+    environment-variable fallbacks. Hostname matching only — a path that
+    merely contains ``azure`` is not enough.
+    """
+    if not isinstance(base_url, str) or not base_url.strip():
+        return False
+    host = (urlparse(base_url.strip()).hostname or "").lower()
+    return any(
+        host == suffix[1:] or host.endswith(suffix) for suffix in _AZURE_HOST_SUFFIXES
+    )
+
+
 def normalize_base_url(base_url: str) -> str:
     """Validate and normalize an OpenAI-compatible base URL.
 
     Appends the ``/v1`` path segment when omitted — the single most common
     configuration slip, since ``http://host:8000`` looks complete but every
     OpenAI-compatible route lives under ``/v1``.
+
+    Azure OpenAI and Microsoft Foundry are the exception: their portal
+    endpoints are bare hosts, and the OpenAI-compatible routes live under
+    ``/openai/v1``, not ``/v1``. A Foundry project root is rewritten to
+    ``{project}/openai/v1``.
 
     Args:
         base_url: A URL such as ``http://gpu-node-1:8000`` or
@@ -107,7 +134,9 @@ def normalize_base_url(base_url: str) -> str:
         )
 
     path = parsed.path
-    if not path or path == "/":
+    if is_azure_endpoint(raw):
+        path = _normalize_azure_path(path)
+    elif not path or path == "/":
         path = "/v1"
     elif not any(seg == "v1" for seg in path.split("/")):
         path = f"{path}/v1"
@@ -115,6 +144,22 @@ def normalize_base_url(base_url: str) -> str:
     return urlunparse(
         (parsed.scheme, parsed.netloc, path, "", parsed.query, "")
     ).rstrip("/")
+
+
+def _normalize_azure_path(path: str) -> str:
+    """Map an Azure / Foundry path onto the OpenAI v1 prefix."""
+    segments = [seg for seg in path.split("/") if seg]
+    if "v1" in segments:
+        return "/" + "/".join(segments)
+    if not segments:
+        return "/openai/v1"
+    if segments[-1] == "openai":
+        return "/" + "/".join([*segments, "v1"])
+    if len(segments) >= 3 and segments[0] == "api" and segments[1] == "projects":
+        return "/" + "/".join([*segments, "openai", "v1"])
+    if "openai" in segments:
+        return "/" + "/".join([*segments, "v1"])
+    return "/" + "/".join([*segments, "openai", "v1"])
 
 
 @dataclass(frozen=True, slots=True)

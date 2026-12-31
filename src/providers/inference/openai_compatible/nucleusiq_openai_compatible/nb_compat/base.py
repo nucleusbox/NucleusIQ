@@ -35,7 +35,7 @@ from .._shared.tokenizer import (
 )
 from .._shared.wire import PayloadBuilder
 from ..auth import AuthStrategy, CredentialSource, build_auth
-from ..config import ConfigResolver, ResolvedConfig
+from ..config import ConfigResolver, ResolvedConfig, is_azure_endpoint
 from ..llm_params import OpenAICompatibleLLMParams
 from ..structured_output.inbound import normalize_response_format
 from ..structured_output.policy import build_policy
@@ -60,7 +60,8 @@ class OpenAICompatibleLLM(BaseLLM):
 
     Args:
         base_url: Endpoint root including the ``/v1`` prefix, which is
-            appended if omitted. Defaults to ``$OPENAI_COMPATIBLE_BASE_URL``.
+            appended if omitted. Azure / Foundry hosts are rewritten to
+            ``/openai/v1``. Defaults to ``$OPENAI_COMPATIBLE_BASE_URL``.
         model_name: The served model name (vLLM's ``--served-model-name``, or
             the deployment name on Azure). Never parsed for heuristics.
             Also accepted as ``model=``. Defaults to
@@ -163,6 +164,8 @@ class OpenAICompatibleLLM(BaseLLM):
         super().__init__()
 
         resolved_model = _pick_model(model_name, model)
+        resolved_base_url = base_url or os.getenv(ENV_BASE_URL, "")
+        engine = _pick_engine(engine, resolved_base_url)
         self._auth = build_auth(auth=auth, api_key=api_key)
         self._llm_params = llm_params
 
@@ -176,7 +179,7 @@ class OpenAICompatibleLLM(BaseLLM):
         )
 
         self._config: ResolvedConfig = ConfigResolver.resolve(
-            base_url=base_url or os.getenv(ENV_BASE_URL, ""),
+            base_url=resolved_base_url,
             model=resolved_model,
             engine=engine,
             context_window=context_window,
@@ -214,7 +217,10 @@ class OpenAICompatibleLLM(BaseLLM):
         self._redactor = Redactor(header_names=list(self._auth.header_names))
 
         self._client = self._build_client()
-        self._probe = probe or ModelProbe(self._build_client)
+        # Probe with the same credentials as chat. Azure / Foundry reject an
+        # unauthenticated GET /models with 401, which used to make validate()
+        # report a working deployment as unreachable.
+        self._probe = probe or ModelProbe(self._authorized_client)
         self._last_stream: StreamOutcome | None = None
 
     # ------------------------------------------------------------------ #
@@ -666,6 +672,18 @@ def _pick_model(model_name: str | None, model: str | None) -> str:
             ),
         )
     return model_name or model or os.getenv(ENV_MODEL, "")
+
+
+def _pick_engine(engine: str, base_url: str) -> str:
+    """Default Azure / Foundry hosts onto the azure preset.
+
+    ``engine="generic"`` is the constructor default. Leaving a Foundry URL
+    on generic would silently drop JSON-schema and reasoning defaults that
+    Azure actually supports.
+    """
+    if engine == "generic" and is_azure_endpoint(base_url):
+        return "azure"
+    return engine
 
 
 def _check_model(requested: str | None, configured: str) -> None:

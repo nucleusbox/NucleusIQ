@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+Intended package versions for this line:
+
+- `nucleusiq` **0.7.16**
+- `nucleusiq-openai-compatible` **0.2.0**
+
+Other packages stay on their current versions.
+
+### Fixed — `nucleusiq-openai-compatible` 0.2.0
+
+- **Azure / Foundry engine path** — bare `*.openai.azure.com` and `*.services.ai.azure.com` hosts now normalize to `/openai/v1`; `/models` probes send the same credentials as chat; callers pass `base_url=`, `model=`, and `api_key=` the same way as the other providers. Function tools always include `description`, which Foundry requires. This remains a Chat Completions path: hosted Azure / Foundry `web_search` is a Responses API tool and is not called here. Use local `WebSearchTool(provider=WebSearchProvider.SERPAPI)` for live web results.
+- **Optional `[azure]` extra** — `pip install nucleusiq-openai-compatible` does not install Azure packages. API-key auth works on the base install. Entra ID uses `api_key=entra_token_provider()` and needs `pip install 'nucleusiq-openai-compatible[azure]'` (`azure-identity`). `azure.identity` is imported only when that helper is called. The package README lists the three install cases, the full Entra setup, identity choice, role assignment, and constructor arguments.
+
+### Changed — core `nucleusiq` 0.7.16
+
+- **`WebSearchTool` docs and examples now use `WebSearchProvider`** — built-in engines are selected with the existing enum (`WebSearchProvider.SERPAPI`, `WebSearchProvider.SERPER`, …). String names still work for backward compatibility and custom adapters.
+
 ## [0.7.15] — 2026-12-19
 
 > Adds the **SerpApi** web-search backend to core and ships a coordinated

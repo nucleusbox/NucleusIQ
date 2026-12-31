@@ -37,13 +37,21 @@ class WebSearchTool(BaseTool):
     """First-class web search. Default backend is free DuckDuckGo.
 
     Switch providers with ``provider=`` and the credentials that adapter
-    asks for. Or pass a custom ``backend=`` instance.
+    asks for. Prefer ``WebSearchProvider`` for built-in engines so a typo
+    fails in the editor. Strings still work, including custom adapters
+    registered with ``WebSearchBackendFactory.register(...)``. Or pass a
+    custom ``backend=`` instance.
 
     Examples::
 
         WebSearchTool()
         WebSearchTool(allowed_domains=["docs.python.org", "peps.python.org"])
-        WebSearchTool(provider="google", api_key="...", search_engine_id="...")
+        WebSearchTool(
+            provider=WebSearchProvider.GOOGLE,
+            api_key="...",
+            search_engine_id="...",
+        )
+        WebSearchTool(provider=WebSearchProvider.SERPAPI)
         WebSearchTool(backend=MyBackend(...))
     """
 

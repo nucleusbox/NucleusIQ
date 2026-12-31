@@ -30,7 +30,7 @@ class TavilySearchBackend(WebSearchBackend):
             provider="Tavily",
             fields={"api_key": env_or(api_key, "TAVILY_API_KEY")},
             how=(
-                "Pass WebSearchTool(provider='tavily', api_key='...') "
+                "Pass WebSearchTool(provider=WebSearchProvider.TAVILY, api_key='...') "
                 "or set TAVILY_API_KEY."
             ),
         )

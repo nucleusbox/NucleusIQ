@@ -29,7 +29,7 @@ class BraveSearchBackend(WebSearchBackend):
             provider="Brave",
             fields={"api_key": env_or(api_key, "BRAVE_API_KEY")},
             how=(
-                "Pass WebSearchTool(provider='brave', api_key='...') "
+                "Pass WebSearchTool(provider=WebSearchProvider.BRAVE, api_key='...') "
                 "or set BRAVE_API_KEY."
             ),
         )

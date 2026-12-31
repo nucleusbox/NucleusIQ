@@ -364,6 +364,21 @@ class TestProbeOverHttp:
         assert llm.get_context_window() == 32_768
         assert server.model_lists, "the probe must actually hit /v1/models"
 
+    async def test_probe_sends_the_same_credentials_as_chat(self, server) -> None:
+        llm = build(server, api_key="token-abc123", context_window=None)
+        await llm.validate()
+        assert server.model_lists, "validate() must hit /models"
+        assert server.model_lists[0].header("authorization") == "Bearer token-abc123"
+
+    async def test_header_auth_probe_sends_custom_header(self, server) -> None:
+        llm = build(
+            server,
+            context_window=None,
+            auth=HeaderAuth("api-key", "azure-secret"),
+        )
+        await llm.validate()
+        assert server.model_lists[0].header("api-key") == "azure-secret"
+
     async def test_validate_reports_a_healthy_server(self, server) -> None:
         report = await build(server).validate()
         assert report.ok

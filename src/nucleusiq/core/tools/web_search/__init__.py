@@ -8,12 +8,21 @@ Default::
 
 Paid / official engines require their own configuration::
 
-    WebSearchTool(provider="google", api_key="...", search_engine_id="...")
-    WebSearchTool(provider="brave", api_key="...")
-    WebSearchTool(provider="tavily", api_key="...")
-    WebSearchTool(provider="serper", api_key="...")
-    WebSearchTool(provider="serpapi", api_key="...")
-    WebSearchTool(provider="bing")  # free Bing index via ddgs; no official API
+    from nucleusiq.tools import WebSearchProvider, WebSearchTool
+
+    WebSearchTool(
+        provider=WebSearchProvider.GOOGLE, api_key="...", search_engine_id="..."
+    )
+    WebSearchTool(provider=WebSearchProvider.BRAVE, api_key="...")
+    WebSearchTool(provider=WebSearchProvider.TAVILY, api_key="...")
+    WebSearchTool(provider=WebSearchProvider.SERPER, api_key="...")
+    WebSearchTool(provider=WebSearchProvider.SERPAPI, api_key="...")
+    WebSearchTool(
+        provider=WebSearchProvider.BING
+    )  # free Bing index via ddgs; no official API
+
+String names still work for backward compatibility and for custom adapters
+registered with ``WebSearchBackendFactory.register("mine", MyBackend)``.
 """
 
 from nucleusiq.tools.web_search.backends import (

@@ -29,7 +29,7 @@ class SerperSearchBackend(WebSearchBackend):
             provider="Serper",
             fields={"api_key": env_or(api_key, "SERPER_API_KEY")},
             how=(
-                "Pass WebSearchTool(provider='serper', api_key='...') "
+                "Pass WebSearchTool(provider=WebSearchProvider.SERPER, api_key='...') "
                 "or set SERPER_API_KEY."
             ),
         )

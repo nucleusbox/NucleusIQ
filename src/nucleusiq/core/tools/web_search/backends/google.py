@@ -42,7 +42,7 @@ class GoogleSearchBackend(WebSearchBackend):
                 ),
             },
             how=(
-                "Pass WebSearchTool(provider='google', api_key='...', "
+                "Pass WebSearchTool(provider=WebSearchProvider.GOOGLE, api_key='...', "
                 "search_engine_id='...') or set GOOGLE_API_KEY and GOOGLE_CSE_ID. "
                 "Create the engine at https://programmablesearchengine.google.com/"
             ),

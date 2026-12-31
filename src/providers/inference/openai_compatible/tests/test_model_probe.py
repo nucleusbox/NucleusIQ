@@ -126,6 +126,16 @@ class TestFailure:
         result = await ModelProbe(factory).probe()
         assert result.reachable is False
 
+    async def test_async_client_factory(self) -> None:
+        client = _Client([{"id": "m", "max_model_len": 4_096}])
+
+        async def factory():
+            return client
+
+        result = await ModelProbe(factory).probe(model="m")
+        assert result.reachable
+        assert result.context_window == 4_096
+
 
 class TestCaching:
     async def test_probe_runs_once(self) -> None:

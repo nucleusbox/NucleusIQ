@@ -140,6 +140,29 @@ class TestConstruction:
         with pytest.raises(InvalidRequestError, match="base_url is required"):
             OpenAICompatibleLLM(model="m")
 
+    def test_azure_env_vars_are_not_read_by_the_provider(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("OPENAI_COMPATIBLE_BASE_URL", raising=False)
+        monkeypatch.delenv("OPENAI_COMPATIBLE_MODEL", raising=False)
+        monkeypatch.setenv(
+            "AZURE_OPENAI_ENDPOINT",
+            "https://foundry.services.ai.azure.com",
+        )
+        monkeypatch.setenv("AZURE_OPENAI_DEPLOYMENT", "gpt-oss-120b")
+        with pytest.raises(InvalidRequestError, match="base_url is required"):
+            OpenAICompatibleLLM(context_window=4_096)
+
+    def test_azure_host_selects_azure_engine(self) -> None:
+        llm = OpenAICompatibleLLM(
+            base_url="https://foundry.services.ai.azure.com",
+            model="gpt-oss-120b",
+            api_key="azure-secret",
+            context_window=4_096,
+        )
+        assert llm.capabilities.engine == "azure"
+        assert llm.base_url.endswith("/openai/v1")
+
     def test_no_api_key_required(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv("OPENAI_COMPATIBLE_API_KEY", raising=False)
         llm = OpenAICompatibleLLM(base_url=BASE_URL, model="m", context_window=4_096)

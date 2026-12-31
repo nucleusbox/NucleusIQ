@@ -24,6 +24,12 @@ Run against any endpoint::
     export OPENAI_COMPATIBLE_MODEL="gemma-4-27b-it"
     export OPENAI_COMPATIBLE_ENGINE="vllm"
 
+    # Azure AI Foundry
+    export OPENAI_COMPATIBLE_BASE_URL="https://RESOURCE.services.ai.azure.com/openai/v1"
+    export OPENAI_COMPATIBLE_API_KEY="$AZURE_OPENAI_API_KEY"
+    export OPENAI_COMPATIBLE_MODEL="gpt-oss-120b"
+    export OPENAI_COMPATIBLE_ENGINE="azure"
+
     pytest tests/integration/test_live_endpoint.py -m integration --no-cov -v
 
 ``--no-cov`` matters: the package-wide gate is 95%, and this file exercises
@@ -52,17 +58,28 @@ from nucleusiq.tools import tool
 from nucleusiq_openai_compatible import OpenAICompatibleLLM
 from pydantic import BaseModel
 
-BASE_URL = os.getenv("OPENAI_COMPATIBLE_BASE_URL", "")
-MODEL = os.getenv("OPENAI_COMPATIBLE_MODEL", "")
-API_KEY = os.getenv("OPENAI_COMPATIBLE_API_KEY")
-ENGINE = os.getenv("OPENAI_COMPATIBLE_ENGINE", "generic")
-REASONING_MODEL = os.getenv("OPENAI_COMPATIBLE_REASONING_MODEL")
+BASE_URL = (
+    os.getenv("OPENAI_COMPATIBLE_BASE_URL") or os.getenv("AZURE_OPENAI_ENDPOINT") or ""
+)
+MODEL = (
+    os.getenv("OPENAI_COMPATIBLE_MODEL") or os.getenv("AZURE_OPENAI_DEPLOYMENT") or ""
+)
+API_KEY = os.getenv("OPENAI_COMPATIBLE_API_KEY") or os.getenv("AZURE_OPENAI_API_KEY")
+ENGINE = os.getenv("OPENAI_COMPATIBLE_ENGINE") or (
+    "azure" if "azure.com" in BASE_URL else "generic"
+)
+REASONING_MODEL = os.getenv("OPENAI_COMPATIBLE_REASONING_MODEL") or (
+    MODEL if ENGINE == "azure" else None
+)
 
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
         not BASE_URL,
-        reason="set OPENAI_COMPATIBLE_BASE_URL to run live endpoint checks",
+        reason=(
+            "set OPENAI_COMPATIBLE_BASE_URL or AZURE_OPENAI_ENDPOINT "
+            "to run live endpoint checks"
+        ),
     ),
 ]
 

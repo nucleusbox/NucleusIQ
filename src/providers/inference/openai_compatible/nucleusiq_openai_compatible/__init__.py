@@ -31,6 +31,7 @@ from .auth import (
     NoAuth,
     build_auth,
 )
+from .azure_auth import FOUNDRY_ENTRA_SCOPE, entra_token_provider
 from .capabilities import (
     DEFAULT_CONTEXT_WINDOW,
     ENGINE_PRESETS,
@@ -44,7 +45,7 @@ from .structured_output import DropPolicy, ErrorPolicy, PromptPolicy
 from .tools import NATIVE_TOOL_TYPES
 from .validation import ValidationReport
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 BaseOpenAICompatible = OpenAICompatibleLLM
 """Alias matching the ``Base<Provider>`` naming used by sibling packages."""
@@ -61,6 +62,8 @@ __all__ = [
     "HeaderAuth",
     "NoAuth",
     "build_auth",
+    "FOUNDRY_ENTRA_SCOPE",
+    "entra_token_provider",
     # ---- Engine capabilities ----
     "DEFAULT_CONTEXT_WINDOW",
     "ENGINE_PRESETS",

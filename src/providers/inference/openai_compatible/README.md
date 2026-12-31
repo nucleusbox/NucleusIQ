@@ -6,14 +6,85 @@
 
 **Generic OpenAI-compatible provider** for [NucleusIQ](https://github.com/nucleusbox/NucleusIQ): run agents against **any server that speaks the OpenAI Chat Completions protocol** — your own vLLM or SGLang deployment, llama.cpp, LM Studio, TGI, NVIDIA NIM, or an OpenAI-compatible cloud (OpenRouter, Together, Fireworks, DeepInfra, Databricks, LiteLLM, Azure OpenAI v1).
 
-**Status:** **0.1.0** — **Development Status :: 5 - Production/Stable**. Requires **`nucleusiq>=0.7.13`**.
+**Status:** **0.2.0** — **Development Status :: 5 - Production/Stable**. Requires **`nucleusiq>=0.7.13`**.
 
 **Bring your own model. Bring your own key.** Nothing is inferred from a model name, and an unauthenticated local server is a first-class case, not a workaround.
 
 ```bash
 pip install nucleusiq-openai-compatible
 pip install 'nucleusiq-openai-compatible[tokenizer]'   # optional: exact token counts
+pip install 'nucleusiq-openai-compatible[azure]'       # optional: Entra ID only
 ```
+
+`pip install nucleusiq-openai-compatible` does **not** install Azure packages. `azure-identity` is an optional extra.
+
+| Install | What is installed | Use for |
+|---|---|---|
+| `pip install nucleusiq-openai-compatible` | base package only | vLLM, SGLang, OpenRouter, Azure / Foundry **API key** |
+| `pip install 'nucleusiq-openai-compatible[azure]'` | base + `azure-identity` | Azure / Foundry **Microsoft Entra ID** via `entra_token_provider()` |
+
+Azure API-key auth needs no extra. Pass the key as `api_key=`. The `[azure]` extra is required only when you call `entra_token_provider()`. Without it, that helper raises `ImportError`.
+
+`azure_auth.py` always ships with the package. Importing `nucleusiq_openai_compatible` does **not** import `azure.identity`. That import runs only inside `entra_token_provider()`. The `try/except` does not run on package import, vLLM, or Azure API-key use.
+
+#### Base install, Azure API key
+
+```bash
+pip install nucleusiq-openai-compatible
+```
+
+```python
+import os
+from nucleusiq_openai_compatible import OpenAICompatibleLLM
+
+llm = OpenAICompatibleLLM(
+    base_url=os.environ["AZURE_OPENAI_ENDPOINT"],
+    model=os.environ["AZURE_OPENAI_DEPLOYMENT"],  # deployment name
+    api_key=os.environ["AZURE_OPENAI_API_KEY"],
+    engine="azure",
+)
+```
+
+This path does not need `[azure]` and does not raise `ImportError`.
+
+#### Base install, Entra requested without the extra
+
+```python
+from nucleusiq_openai_compatible import entra_token_provider
+
+entra_token_provider()
+```
+
+This is the only case that raises:
+
+```text
+ImportError: Microsoft Entra ID auth needs the azure extra. Install
+nucleusiq-openai-compatible[azure] (azure-identity) ...
+```
+
+#### Extra installed, Entra ID
+
+```bash
+pip install 'nucleusiq-openai-compatible[azure]'
+```
+
+```python
+import os
+from nucleusiq_openai_compatible import OpenAICompatibleLLM, entra_token_provider
+
+llm = OpenAICompatibleLLM(
+    base_url=os.environ["AZURE_OPENAI_ENDPOINT"],
+    model=os.environ["AZURE_OPENAI_DEPLOYMENT"],
+    api_key=entra_token_provider(),
+    engine="azure",
+)
+```
+
+| What you want | Install | Calls `entra_token_provider()` | `ImportError` |
+|---|---|---|---|
+| No Azure packages | base package | no | no |
+| Azure with API key | base package | no | no |
+| Azure with Entra ID | `[azure]` extra | yes | only if the extra is missing |
 
 ---
 
@@ -117,16 +188,159 @@ For a server that wants the credential somewhere other than `Authorization: Bear
 | `BearerAuth(v)` | `Authorization: Bearer v` | vLLM `--api-key`, and every hosted OpenAI-compatible cloud |
 | `HeaderAuth(name, v)` | `name: v` | Azure (`api-key`), gateways (`X-API-Key`) |
 
+Azure OpenAI and Microsoft Foundry use the same Chat Completions path as the
+OpenAI SDK. `api_key=` is enough: Foundry accepts the Azure API key as a
+Bearer token. Bare portal hosts are rewritten to `/openai/v1`.
+This API-key path works with the base install. It does **not** need
+`nucleusiq-openai-compatible[azure]`.
+
 ```python
-from nucleusiq_openai_compatible import HeaderAuth
+from nucleusiq_openai_compatible import OpenAICompatibleLLM
 
 llm = OpenAICompatibleLLM(
-    base_url="https://my-resource.openai.azure.com/openai/v1",
-    model="my-deployment",         # deployment name, not the base model
+    base_url="https://my-resource.services.ai.azure.com/openai/v1",
+    model="gpt-oss-120b",          # deployment name, not the base model
+    api_key=os.environ["AZURE_OPENAI_API_KEY"],
     engine="azure",
-    auth=HeaderAuth("api-key", os.environ["AZURE_OPENAI_API_KEY"]),
 )
 ```
+
+### Microsoft Entra ID
+
+`azure_auth.py` is the Entra helper. It does not call Azure by itself.
+`entra_token_provider()` builds the same token callable the OpenAI SDK
+already accepts as `api_key=`. On every request, NucleusIQ asks that
+callable for a fresh Microsoft Entra access token and sends it as
+`Authorization: Bearer ...`.
+
+The helper imports `azure.identity` only when it is called. A missing
+extra does not break package import or Azure API-key auth. It raises
+`ImportError` only if this Entra path is used without
+`nucleusiq-openai-compatible[azure]`.
+
+Use this path when you do not want to put an Azure API key in the app.
+API-key auth above does not need this helper or the `[azure]` extra.
+
+#### What you must configure
+
+Do these steps in order. Skipping the role assignment is the usual cause
+of `401` / `403`.
+
+1. **Create the Azure resource and deploy a model.**
+   Use an Azure OpenAI or Microsoft Foundry resource with a custom
+   subdomain. Deploy the model you will call. `model=` is the
+   **deployment name**, which can differ from the base model name.
+
+2. **Copy the endpoint.**
+   Use the OpenAI v1 URL:
+   `https://YOUR-RESOURCE.openai.azure.com/openai/v1`
+   or
+   `https://YOUR-RESOURCE.services.ai.azure.com/openai/v1`.
+   A bare portal host is rewritten to `/openai/v1`.
+
+3. **Install the optional extra.**
+   ```bash
+   pip install 'nucleusiq-openai-compatible[azure]'
+   ```
+   This installs `azure-identity`. The base package does not.
+
+4. **Choose the identity that will call the model.**
+
+   | Where the code runs | Identity | What you configure |
+   |---|---|---|
+   | Local machine | Your user, after Azure CLI login | `az login` |
+   | CI, server, or laptop without Azure CLI | Service principal | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` |
+   | Azure VM / App Service / Container App | Managed identity | Enable the identity on that host |
+
+   `entra_token_provider()` uses `DefaultAzureCredential`. That looks for
+   environment credentials, then managed identity, then Azure CLI.
+   A browser or Edge portal login is **not** enough. Sign in with
+   `az login`, or set the service-principal variables.
+
+5. **Assign a data-plane role to that same identity.**
+   On the Azure OpenAI / Foundry resource, grant one of:
+   - **Cognitive Services OpenAI User**
+   - **Foundry User** (formerly Azure AI User)
+
+   Assign the role to the identity from step 4. If you use a service
+   principal, assign the role to the **app registration**, not only to
+   your own user account. Role changes can take up to five minutes.
+
+6. **Pass endpoint, deployment, and the token provider in code.**
+   The provider does not read `AZURE_OPENAI_*` itself. You pass them:
+
+   ```python
+   import os
+   from nucleusiq_openai_compatible import OpenAICompatibleLLM, entra_token_provider
+
+   llm = OpenAICompatibleLLM(
+       base_url=os.environ["AZURE_OPENAI_ENDPOINT"],
+       model=os.environ["AZURE_OPENAI_DEPLOYMENT"],
+       api_key=entra_token_provider(),
+       engine="azure",
+   )
+   ```
+
+   `api_key=` accepts this callable. NucleusIQ calls it per request.
+   No API key is stored.
+
+#### Local user login
+
+```bash
+az login
+# if you belong to more than one tenant:
+az login --tenant YOUR-TENANT-ID
+```
+
+Then run the Python snippet above. Your user account must have the role
+from step 5.
+
+#### Service principal
+
+Create an app registration, create a client secret, then set:
+
+```bash
+AZURE_TENANT_ID=...
+AZURE_CLIENT_ID=...
+AZURE_CLIENT_SECRET=...
+AZURE_OPENAI_ENDPOINT=https://YOUR-RESOURCE.services.ai.azure.com/openai/v1
+AZURE_OPENAI_DEPLOYMENT=your-deployment-name
+```
+
+Assign **Cognitive Services OpenAI User** or **Foundry User** to that
+app's service principal on the Foundry / Azure OpenAI resource. Then use
+the same Python snippet. `DefaultAzureCredential` reads the three
+`AZURE_*` identity variables automatically.
+
+#### Common Entra failures
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `ImportError` mentioning `[azure]` | extra not installed | `pip install 'nucleusiq-openai-compatible[azure]'` |
+| `DefaultAzureCredential failed to retrieve a token` | no CLI login and no `AZURE_TENANT_ID` / `AZURE_CLIENT_ID` / `AZURE_CLIENT_SECRET` | `az login`, or set the service-principal variables |
+| `401` / `403` / `PermissionDenied` | role missing, or assigned to the wrong identity | assign the role to the service principal or managed identity that is actually calling |
+| Works in the portal, fails in Python | portal uses your browser session | Python uses `DefaultAzureCredential`, not Edge |
+| `404` | wrong deployment name | pass the deployment name as `model=` |
+
+`auth=HeaderAuth("api-key", ...)` still works for gateways that want the
+classic Azure header.
+
+This Azure path is Chat Completions. Hosted Foundry / Azure `web_search`
+needs the Responses API, which this package does not call. Use the local
+search tool instead:
+
+```python
+from nucleusiq.tools import WebSearchProvider, WebSearchTool
+
+agent = Agent(
+    ...,
+    llm=llm,
+    tools=[WebSearchTool(provider=WebSearchProvider.SERPAPI, max_results=3)],
+)
+```
+
+`SERPAPI_API_KEY` must be set. The same tool works on vLLM and the other
+Chat Completions engines.
 
 `api_key="..."` is exactly sugar for `BearerAuth("...")`; passing both `api_key` and `auth` is rejected as ambiguous. Anything more exotic — mTLS, SigV4, a corporate proxy — goes through `http_client=` (bring your own configured `httpx.AsyncClient`) rather than a new strategy class.
 
@@ -361,7 +575,7 @@ This package deliberately does not depend on `nucleusiq-openai`: it carries no R
 
 ## Not yet supported
 
-Planned for `0.2.x`: `/v1/embeddings`, vision content parts, and engine auto-detection from `/v1/models`. Guided decoding as a first-class structured-output mode (`guided_json`) is under consideration.
+Planned after `0.2.0`: `/v1/embeddings`, vision content parts, and engine auto-detection from `/v1/models`. Guided decoding as a first-class structured-output mode (`guided_json`) is under consideration. Hosted Azure / Foundry Responses API tools are also out of this package.
 
 ## See also
 

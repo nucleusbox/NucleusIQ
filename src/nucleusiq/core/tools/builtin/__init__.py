@@ -1,10 +1,10 @@
 """Built-in tools for NucleusIQ agents.
 
 File tools are sandboxed to a ``workspace_root``. ``WebSearchTool`` is a
-first-class core tool (DuckDuckGo by default; switch ``provider=`` for
-Google, Bing, Brave, Tavily, Serper, or SerpApi). All inherit from
-``BaseTool`` and plug into Standard and Autonomous mode tool loops with
-zero extra wiring.
+first-class core tool (DuckDuckGo by default; switch ``provider=`` with
+``WebSearchProvider`` for Google, Bing, Brave, Tavily, Serper, or SerpApi).
+All inherit from ``BaseTool`` and plug into Standard and Autonomous mode
+tool loops with zero extra wiring.
 
 Usage::
 

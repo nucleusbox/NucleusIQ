@@ -14,6 +14,7 @@ patch the ``openai`` SDK.
 
 from __future__ import annotations
 
+import inspect
 import logging
 from dataclasses import dataclass, field
 from typing import Any
@@ -70,7 +71,9 @@ class ModelProbe:
         client_factory: Zero-argument callable returning an object with
             an awaitable ``models.list()``, i.e. an
             ``openai.AsyncOpenAI``.  A factory rather than a client so
-            credentials resolve at probe time.
+            credentials resolve at probe time.  The factory may be async
+            so the provider can attach the same per-request credential
+            used for chat.
         """
         self._client_factory = client_factory
         self._cache: ProbeResult | None = None
@@ -92,6 +95,8 @@ class ModelProbe:
 
         try:
             client = self._client_factory()
+            if inspect.isawaitable(client):
+                client = await client
             listing = await client.models.list()
             entries = list(getattr(listing, "data", None) or [])
         except Exception as exc:

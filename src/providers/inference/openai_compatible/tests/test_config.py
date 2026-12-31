@@ -35,6 +35,56 @@ class TestNormalizeBaseUrl:
     def test_appends_v1_when_missing(self, given: str, expected: str) -> None:
         assert normalize_base_url(given) == expected
 
+    @pytest.mark.parametrize(
+        ("given", "expected"),
+        [
+            (
+                "https://r.openai.azure.com",
+                "https://r.openai.azure.com/openai/v1",
+            ),
+            (
+                "https://r.openai.azure.com/",
+                "https://r.openai.azure.com/openai/v1",
+            ),
+            (
+                "https://r.services.ai.azure.com",
+                "https://r.services.ai.azure.com/openai/v1",
+            ),
+            (
+                "https://nucleusiq-test-resource.services.ai.azure.com/openai/v1",
+                "https://nucleusiq-test-resource.services.ai.azure.com/openai/v1",
+            ),
+            (
+                "https://r.openai.azure.com/openai",
+                "https://r.openai.azure.com/openai/v1",
+            ),
+            (
+                "https://r.services.ai.azure.com/api/projects/demo",
+                "https://r.services.ai.azure.com/api/projects/demo/openai/v1",
+            ),
+            (
+                "https://r.cognitiveservices.azure.com",
+                "https://r.cognitiveservices.azure.com/openai/v1",
+            ),
+            (
+                "https://r.openai.azure.com/openai/deployments/demo",
+                "https://r.openai.azure.com/openai/deployments/demo/v1",
+            ),
+            (
+                "https://r.openai.azure.com/custom",
+                "https://r.openai.azure.com/custom/openai/v1",
+            ),
+        ],
+    )
+    def test_azure_hosts_use_openai_v1(self, given: str, expected: str) -> None:
+        assert normalize_base_url(given) == expected
+
+    def test_non_azure_host_still_gets_plain_v1(self) -> None:
+        assert (
+            normalize_base_url("https://azure-gateway.example.com")
+            == "https://azure-gateway.example.com/v1"
+        )
+
     def test_preserves_gateway_prefix(self) -> None:
         assert (
             normalize_base_url("https://gw.corp/llm/proxy")

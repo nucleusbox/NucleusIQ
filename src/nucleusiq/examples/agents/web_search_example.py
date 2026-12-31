@@ -27,7 +27,7 @@ from nucleusiq.agents.config import AgentConfig, ExecutionMode
 from nucleusiq.agents.task import Task
 from nucleusiq.llms.mock_llm import MockLLM
 from nucleusiq.prompts.zero_shot import ZeroShotPrompt
-from nucleusiq.tools import WebSearchTool
+from nucleusiq.tools import WebSearchProvider, WebSearchTool
 from nucleusiq.tools.web_search import SearchHit, WebSearchBackend
 
 logging.basicConfig(level=logging.WARNING)
@@ -87,7 +87,13 @@ async def main() -> None:
     # Docs-only (whitelist):
     #   tools=[WebSearchTool(allowed_domains=["docs.python.org", "peps.python.org"])]
     # Paid engine:
-    #   tools=[WebSearchTool(provider="brave", api_key=os.environ["BRAVE_API_KEY"])]
+    #   tools=[WebSearchTool(provider=WebSearchProvider.BRAVE, api_key=os.environ["BRAVE_API_KEY"])]
+    #   tools=[WebSearchTool(provider=WebSearchProvider.SERPAPI)]
+    print(
+        "Paid engines:",
+        WebSearchProvider.BRAVE.value,
+        WebSearchProvider.SERPAPI.value,
+    )
 
     agent = Agent(
         name="researcher",
